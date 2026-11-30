@@ -8,7 +8,8 @@ export const productInput = z.object({
   currency: z.string().length(3).default("USD"), stock: z.number().int().min(0).max(100000),
   status: z.enum(["active", "discontinued"]).default("active"),
   certifications: z.array(z.string().trim().min(1)).default([]),
-  requiresCertification: z.boolean().default(false), specifications: z.record(z.string()).default({})
+  requiresCertification: z.boolean().default(false), specifications: z.record(z.string()).default({}),
+  imageUrl: z.string().regex(/^\/uploads\/[a-z0-9-]+\.(?:jpg|png|webp)$/i).or(z.literal("")).default("")
 });
 export const cartInput = z.object({ productId: z.string().min(1), quantity: z.number().int().min(1).max(99) });
 export const checkoutInput = z.object({

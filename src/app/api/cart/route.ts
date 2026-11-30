@@ -5,6 +5,7 @@ import { cartInput } from "@/lib/validation";
 import { canOrder, calculateTotal } from "@/lib/catalog";
 import { NextRequest, NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
+import { getAuth } from "@/lib/auth";
 
 async function cartView() {
   const db = await getDb(); const cartId = await getCartId();
@@ -19,8 +20,9 @@ async function cartView() {
   });
   return { _id: cartId, items, subtotal: calculateTotal(items), updatedAt: cart?.updatedAt ?? new Date().toISOString() };
 }
-export async function GET() { try { return NextResponse.json({ data: await cartView() }); } catch (error) { return errorResponse(error); } }
+export async function GET() { if ((await getAuth())?.role !== "user") return apiError("UNAUTHORIZED", "Sign in to use your cart.", 401); try { return NextResponse.json({ data: await cartView() }); } catch (error) { return errorResponse(error); } }
 export async function POST(request: NextRequest) {
+  if ((await getAuth())?.role !== "user") return apiError("UNAUTHORIZED", "Sign in to use your cart.", 401);
   try {
     const { productId, quantity } = cartInput.parse(await request.json());
     const db = await getDb(); const cartId = await getCartId();
@@ -49,6 +51,7 @@ export async function POST(request: NextRequest) {
   } catch (error) { return errorResponse(error); }
 }
 export async function PATCH(request: NextRequest) {
+  if ((await getAuth())?.role !== "user") return apiError("UNAUTHORIZED", "Sign in to use your cart.", 401);
   try {
     const { productId, quantity } = cartInput.parse(await request.json()); const db = await getDb(); const cartId = await getCartId();
     const product = await db.collection<any>("products").findOne({ _id: ObjectId.isValid(productId) ? new ObjectId(productId) : productId } as never);
@@ -65,6 +68,7 @@ export async function PATCH(request: NextRequest) {
   } catch (error) { return errorResponse(error); }
 }
 export async function DELETE(request: NextRequest) {
+  if ((await getAuth())?.role !== "user") return apiError("UNAUTHORIZED", "Sign in to use your cart.", 401);
   try {
     const productId = request.nextUrl.searchParams.get("productId"); if (!productId) return apiError("VALIDATION_ERROR", "productId is required.", 400);
     const db = await getDb(); const cartId = await getCartId();

@@ -3,6 +3,7 @@ import { apiError, errorResponse } from "@/lib/http";
 import { productInput } from "@/lib/validation";
 import { ObjectId } from "mongodb";
 import { NextRequest, NextResponse } from "next/server";
+import { isAdmin } from "@/lib/auth";
 
 export async function GET(request: NextRequest) {
   try {
@@ -21,6 +22,7 @@ export async function GET(request: NextRequest) {
 
 // Demo-only product editor. No authentication is intentionally provided.
 export async function POST(request: NextRequest) {
+  if (!(await isAdmin())) return apiError("UNAUTHORIZED", "Admin sign-in required.", 401);
   try {
     const data = productInput.parse(await request.json());
     const db = await getDb();

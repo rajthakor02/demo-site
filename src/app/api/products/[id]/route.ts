@@ -3,6 +3,7 @@ import { apiError, errorResponse } from "@/lib/http";
 import { productInput } from "@/lib/validation";
 import { ObjectId } from "mongodb";
 import { NextRequest, NextResponse } from "next/server";
+import { isAdmin } from "@/lib/auth";
 
 export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -13,6 +14,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   } catch (error) { return errorResponse(error); }
 }
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  if (!(await isAdmin())) return apiError("UNAUTHORIZED", "Admin sign-in required.", 401);
   try {
     const { id } = await params; if (!ObjectId.isValid(id)) return apiError("NOT_FOUND", "Product not found.", 404);
     const data = productInput.parse(await request.json()); const db = await getDb();

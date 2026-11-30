@@ -1,0 +1,2 @@
+import AuthForm from "@/components/AuthForm";
+export default function AdminLoginPage() { return <main className="auth-page"><section className="auth-card"><div className="eyebrow">RESTRICTED ACCESS</div><h1>Admin sign in</h1><p className="muted">Sign in with your administrator ID and password.</p><AuthForm mode="admin"/><p className="auth-switch"><a href="/">Return to storefront</a></p></section></main>; }

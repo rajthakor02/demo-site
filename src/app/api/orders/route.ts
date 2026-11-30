@@ -7,6 +7,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { getClient } from "@/lib/db";
 import { ObjectId } from "mongodb";
+import { isAdmin } from "@/lib/auth";
+import { getAuth } from "@/lib/auth";
 
 class CheckoutRejected extends Error {
   constructor(public readonly reason: { code: string; message: string; status: number; details?: unknown }) { super(reason.message); }
@@ -53,6 +55,7 @@ async function checkoutStandalone(db: Awaited<ReturnType<typeof getDb>>, cartId:
 }
 
 export async function POST(request: NextRequest) {
+  if ((await getAuth())?.role !== "user") return apiError("UNAUTHORIZED", "Sign in to place an order.", 401);
   try {
     const { mockPaymentConfirmed: _mockPaymentConfirmed, ...customer } = checkoutInput.parse(await request.json()); const db = await getDb(); const cartId = await getCartId();
     const client = await getClient();
@@ -93,6 +96,7 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET() {
+  if (!(await isAdmin())) return apiError("UNAUTHORIZED", "Admin sign-in required.", 401);
   try { const rows = await (await getDb()).collection("orders").find().sort({ createdAt: -1 }).limit(100).toArray(); return NextResponse.json({ data: rows.map(row => ({ ...row, _id: row._id.toString() })) }); }
   catch (error) { return errorResponse(error); }
 }
