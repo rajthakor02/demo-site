@@ -1,13 +1,13 @@
 "use client";
 import { usePathname, useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import CatalogImage from "@/components/CatalogImage";
 import MotionController from "@/components/MotionController";
 import { formatINR } from "@/lib/format";
 import type { ToastTone } from "@/lib/toast";
 
-type NavCategory = { _id: string; name: string; slug: string; parentCategory?: string };
+type NavCategory = { _id: string; name: string; slug: string; description?: string; parentCategory?: string };
 type SessionState = { authenticated: boolean; role: "user" | "admin" | null; name: string | null; cartCount: number };
 type CartLine = {
   productId: string;
@@ -44,6 +44,7 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
   const pathname = usePathname();
   const router = useRouter();
   const [megaOpen, setMegaOpen] = useState(false);
+  const [hoveredCatId, setHoveredCatId] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
@@ -56,6 +57,7 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
   const [badgePulse, setBadgePulse] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const megaCloseTimerRef = useRef<number | null>(null);
 
   const isAdminRoute = pathname === "/admin" || pathname.startsWith("/admin/");
   const isAdminLogin = pathname === "/admin/login";
@@ -147,6 +149,7 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
       if (event.key === "Escape") {
         setCartOpen(false);
         setMegaOpen(false);
+        setHoveredCatId(null);
         setSearchOpen(false);
         setMobileNavOpen(false);
       }
@@ -170,6 +173,52 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
     }
     return map;
   }, [categories]);
+
+  const hoveredCategory = useMemo(
+    () => (hoveredCatId ? topCategories.find(category => category._id === hoveredCatId) ?? null : null),
+    [hoveredCatId, topCategories]
+  );
+
+  const hoveredSubcategories = useMemo(
+    () => (hoveredCategory ? subcategoriesByParent.get(hoveredCategory._id) ?? [] : []),
+    [hoveredCategory, subcategoriesByParent]
+  );
+
+  const cancelMegaClose = useCallback(() => {
+    if (megaCloseTimerRef.current !== null) {
+      window.clearTimeout(megaCloseTimerRef.current);
+      megaCloseTimerRef.current = null;
+    }
+  }, []);
+
+  const openMegaMenu = useCallback(() => {
+    cancelMegaClose();
+    setMegaOpen(true);
+    setSearchOpen(false);
+  }, [cancelMegaClose]);
+
+  const closeMegaNow = useCallback(() => {
+    cancelMegaClose();
+    setMegaOpen(false);
+    setHoveredCatId(null);
+  }, [cancelMegaClose]);
+
+  const scheduleCloseMega = useCallback(() => {
+    cancelMegaClose();
+    megaCloseTimerRef.current = window.setTimeout(() => {
+      setMegaOpen(false);
+      setHoveredCatId(null);
+      megaCloseTimerRef.current = null;
+    }, 180);
+  }, [cancelMegaClose]);
+
+  useEffect(() => {
+    return () => {
+      if (megaCloseTimerRef.current !== null) {
+        window.clearTimeout(megaCloseTimerRef.current);
+      }
+    };
+  }, []);
 
   function submitSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -333,24 +382,45 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
             </Link>
 
             <nav className="lm-nav-links" aria-label="Main navigation">
-              <Link href="/products" className={pathname === "/products" ? "is-active" : ""}>
+              <Link
+                href="/products"
+                className={pathname === "/products" ? "is-active" : ""}
+                onPointerEnter={event => {
+                  if (event.pointerType === "mouse") closeMegaNow();
+                }}
+              >
                 Products
               </Link>
               <button
                 type="button"
                 className={`lm-nav-btn ${pathname.startsWith("/categories") ? "is-active" : ""}`}
                 aria-expanded={megaOpen}
-                onClick={() => {
-                  setMegaOpen(open => !open);
-                  setSearchOpen(false);
+                onPointerEnter={event => {
+                  if (event.pointerType === "mouse") openMegaMenu();
                 }}
+                onPointerLeave={event => {
+                  if (event.pointerType === "mouse") scheduleCloseMega();
+                }}
+                onClick={() => (megaOpen ? closeMegaNow() : openMegaMenu())}
               >
                 Categories ▾
               </button>
-              <Link href="/about" className={pathname === "/about" ? "is-active" : ""}>
+              <Link
+                href="/about"
+                className={pathname === "/about" ? "is-active" : ""}
+                onPointerEnter={event => {
+                  if (event.pointerType === "mouse") closeMegaNow();
+                }}
+              >
                 About
               </Link>
-              <Link href="/contact" className={pathname === "/contact" ? "is-active" : ""}>
+              <Link
+                href="/contact"
+                className={pathname === "/contact" ? "is-active" : ""}
+                onPointerEnter={event => {
+                  if (event.pointerType === "mouse") closeMegaNow();
+                }}
+              >
                 Contact
               </Link>
             </nav>
@@ -424,43 +494,89 @@ export default function SiteChrome({ children }: { children: React.ReactNode }) 
           </div>
         )}
 
-        {/* Categories Mega-Menu Popover */}
+        {/* Categories Hover Popover: Stage 1 shows categories; hovering a category reveals working subcategories */}
         {megaOpen && (
-          <div className="lm-popover-card lm-mega-popover" onMouseLeave={() => setMegaOpen(false)}>
-            <div className="lm-mega-head">
-              <div>
-                <span className="eyebrow">DYNAMIC SAFETY DEPARTMENTS</span>
-                <strong>Browse by Equipment Category</strong>
+          <div className="lm-mega-anchor">
+            <div
+              className={`lm-popover-card lm-mega-popover ${hoveredCategory ? "has-subpanel" : "is-compact"}`}
+              onPointerEnter={event => {
+                if (event.pointerType === "mouse") cancelMegaClose();
+              }}
+              onPointerLeave={event => {
+                if (event.pointerType === "mouse") scheduleCloseMega();
+              }}
+            >
+              <div className="lm-mega-head">
+                <div>
+                  <span className="eyebrow">DYNAMIC SAFETY DEPARTMENTS</span>
+                  <strong>Browse by Equipment Category</strong>
+                </div>
+                <Link href="/categories" onClick={closeMegaNow}>
+                  View all {topCategories.length} categories →
+                </Link>
               </div>
-              <Link href="/categories" onClick={() => setMegaOpen(false)}>
-                View all {topCategories.length} categories →
-              </Link>
-            </div>
-            <div className="lm-mega-grid">
-              {topCategories.slice(0, 12).map(category => {
-                const subs = subcategoriesByParent.get(category._id) ?? [];
-                return (
-                  <div key={category._id} className="lm-mega-col">
-                    <Link
-                      href={`/categories/${category.slug}`}
-                      className="lm-mega-parent"
-                      onClick={() => setMegaOpen(false)}
-                    >
-                      {category.name}
-                    </Link>
-                    {subs.slice(0, 4).map(sub => (
+
+              <div className="lm-mega-split">
+                <div className="lm-mega-cat-list" role="menu" aria-label="Equipment categories">
+                  {topCategories.map(category => {
+                    const subs = subcategoriesByParent.get(category._id) ?? [];
+                    const isActive = hoveredCategory?._id === category._id;
+                    return (
                       <Link
-                        key={sub._id}
-                        href={`/categories/${category.slug}?subcategories=${encodeURIComponent(sub.slug)}`}
-                        className="lm-mega-child"
-                        onClick={() => setMegaOpen(false)}
+                        key={category._id}
+                        href={`/categories/${category.slug}`}
+                        className={`lm-mega-cat-item ${isActive ? "is-active" : ""}`}
+                        onPointerEnter={event => {
+                          if (event.pointerType === "mouse") setHoveredCatId(category._id);
+                        }}
+                        onFocus={() => setHoveredCatId(category._id)}
+                        onClick={closeMegaNow}
                       >
-                        {sub.name}
+                        <span>{category.name}</span>
+                        <span className="lm-mega-cat-arrow" aria-hidden="true">
+                          {subs.length > 0 ? "›" : "→"}
+                        </span>
                       </Link>
-                    ))}
+                    );
+                  })}
+                </div>
+
+                {hoveredCategory && (
+                  <div className="lm-mega-sub-panel" aria-label={`${hoveredCategory.name} subcategories`}>
+                    <div className="lm-mega-sub-head">
+                      <span className="eyebrow">SUBCATEGORIES</span>
+                      <strong>{hoveredCategory.name}</strong>
+                      {hoveredCategory.description && <p>{hoveredCategory.description}</p>}
+                    </div>
+
+                    {hoveredSubcategories.length > 0 ? (
+                      <div className="lm-mega-sub-grid">
+                        {hoveredSubcategories.map(sub => (
+                          <Link
+                            key={sub._id}
+                            href={`/categories/${hoveredCategory.slug}?subcategories=${encodeURIComponent(sub.slug)}#catalog`}
+                            className="lm-mega-sub-link"
+                            onClick={closeMegaNow}
+                          >
+                            <span>{sub.name}</span>
+                            <span aria-hidden="true">→</span>
+                          </Link>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="lm-mega-sub-empty">Browse all certified products in {hoveredCategory.name}.</p>
+                    )}
+
+                    <Link
+                      href={`/categories/${hoveredCategory.slug}`}
+                      className="lm-mega-sub-all"
+                      onClick={closeMegaNow}
+                    >
+                      View all in {hoveredCategory.name} →
+                    </Link>
                   </div>
-                );
-              })}
+                )}
+              </div>
             </div>
           </div>
         )}

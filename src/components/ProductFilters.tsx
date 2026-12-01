@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 type FilterCategory = {
   _id: string;
@@ -42,6 +42,25 @@ export default function ProductFilters({
   const [availValue, setAvailValue] = useState(availability);
   const [showAllCats, setShowAllCats] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const initialCategoriesKey = initialCategories.join(",");
+  const initialSubsKey = initialSubcategories.join(",");
+
+  useEffect(() => {
+    setSelectedCategories(initialCategoriesKey ? initialCategoriesKey.split(",") : []);
+  }, [initialCategoriesKey]);
+
+  useEffect(() => {
+    setSelectedSubs(initialSubsKey ? initialSubsKey.split(",") : []);
+  }, [initialSubsKey]);
+
+  useEffect(() => {
+    setCertValue(certification);
+  }, [certification]);
+
+  useEffect(() => {
+    setAvailValue(availability);
+  }, [availability]);
 
   const selectedCategoryRows = categories.filter(category => selectedCategories.includes(category.slug));
   const availableSubs = selectedCategoryRows.flatMap(category => category.subcategories ?? []);

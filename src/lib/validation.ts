@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const uploadPathSchema = z.string().regex(/^\/uploads\/[a-z0-9-]+\.(?:jpg|png|webp)$/i);
+const uploadPathSchema = z.string().regex(/^\/(?:uploads|demo)\/[a-z0-9-]+\.(?:jpg|png|webp)$/i);
 
 export const productInput = z.object({
   sku: z.string().trim().min(2).max(40),
