@@ -16,7 +16,7 @@ async function cartView() {
   const map = new Map(products.map(p => [p._id.toString(), p]));
   const items = refs.map(item => {
     const p = map.get(item.productId);
-    return p ? { productId: item.productId, sku: p.sku, name: p.name, unitPrice: p.price, quantity: item.quantity, stock: p.stock, status: p.status, unavailable: p.status !== "active" || p.stock < item.quantity, certificationWarning: Boolean(p.requiresCertification && !p.certifications?.length) } : { productId: item.productId, name: "Unavailable product", unitPrice: 0, quantity: item.quantity, stock: 0, status: "discontinued", unavailable: true };
+    return p ? { productId: item.productId, sku: p.sku, name: p.name, unitPrice: p.price, quantity: item.quantity, stock: p.stock, image: p.imageUrl, status: p.status, unavailable: p.status !== "active" || p.stock < item.quantity, certificationWarning: Boolean(p.requiresCertification && !p.certifications?.length) } : { productId: item.productId, name: "Unavailable product", unitPrice: 0, quantity: item.quantity, stock: 0, status: "discontinued", unavailable: true };
   });
   return { _id: cartId, items, subtotal: calculateTotal(items), updatedAt: cart?.updatedAt ?? new Date().toISOString() };
 }

@@ -1,26 +1,229 @@
 import Link from "next/link";
 import { getDb } from "@/lib/db";
+import CatalogImage from "@/components/CatalogImage";
+import HomeFoundationOS from "@/components/HomeFoundationOS";
+import HomeTeamTabs from "@/components/HomeTeamTabs";
+import type { ProductCardData } from "@/components/ProductCard";
+import { getStoreCategories } from "@/lib/storefront";
+import { buildProductCategoryFilter } from "@/lib/category-utils";
+import { getCategoryImage } from "@/lib/format";
 export const dynamic = "force-dynamic";
 
-export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const params = await searchParams; const db = await getDb();
-  const categories = await db.collection("categories").find().sort({ name: 1 }).toArray();
-  const query = typeof params.q === "string" ? params.q : ""; const category = typeof params.category === "string" ? params.category : "";
-  const certification = typeof params.certification === "string" ? params.certification : "";
-  const minPrice = typeof params.minPrice === "string" ? Number(params.minPrice) : undefined; const maxPrice = typeof params.maxPrice === "string" ? Number(params.maxPrice) : undefined;
-  const filter: Record<string, unknown> = {};
-  if (category) filter.categoryId = category;
-  if (certification) filter.certifications = { $regex: certification, $options: "i" };
-  if (minPrice !== undefined || maxPrice !== undefined) filter.price = { ...(minPrice !== undefined && Number.isFinite(minPrice) ? { $gte: minPrice } : {}), ...(maxPrice !== undefined && Number.isFinite(maxPrice) ? { $lte: maxPrice } : {}) };
-  if (query) filter.$text = { $search: query };
-  const products = await db.collection("products").find(filter).sort({ name: 1 }).toArray();
-  return <main>
-    <section className="hero"><div><div className="eyebrow">EQUIPMENT FOR THE WORK THAT MATTERS</div><h1>Safety starts with<br/><em>the right gear.</em></h1><p>Reliable protection for crews working at height and on site. Explore our demo range of safety essentials.</p><a className="button button-light" href="#catalog">Explore catalog <span>↓</span></a></div><div className="hero-badge"><div className="badge-ring">NS</div><div>BUILT AROUND<br/><b>WORKER SAFETY</b></div></div></section>
-    <section className="trust-row"><div><b>01</b><span>Worksite-ready<br/>essentials</span></div><div><b>02</b><span>Standards-led<br/>product data</span></div><div><b>03</b><span>Clear stock<br/>availability</span></div><div className="demo-callout">Demo storefront · No live transactions</div></section>
-    <section className="catalog" id="catalog"><div className="section-heading"><div><div className="eyebrow">THE NORTHSTAR RANGE</div><h2>Find your protection</h2></div><div className="product-count">{products.length} PRODUCTS</div></div>
-      <form className="filters" action="/"><label className="search-field"><span>⌕</span><input name="q" defaultValue={query} placeholder="Search products or SKU"/></label><select name="category" defaultValue={category}><option value="">All categories</option>{categories.map(c => <option key={c._id.toString()} value={c.slug}>{c.name}</option>)}</select><input name="certification" defaultValue={certification} placeholder="Certification e.g. EN 361"/><input name="minPrice" type="number" min="0" step="1" defaultValue={params.minPrice as string} placeholder="Min price"/><input name="maxPrice" type="number" min="0" step="1" defaultValue={params.maxPrice as string} placeholder="Max price"/><button className="button button-dark">Filter</button><a className="clear-link" href="/">Clear</a></form>
-      <div className="category-strip">{categories.map((c,i)=><Link href={`/?category=${c.slug}`} key={c._id.toString()} className={category===c.slug?"active":""}><span>0{i+1}</span>{c.name}<b>↗</b></Link>)}</div>
-      {products.length ? <div className="product-grid">{products.map((p,i)=><Link className={`product-card ${p.status === "discontinued" ? "product-discontinued" : ""}`} href={`/products/${p.slug}`} key={p._id.toString()}><div className={`product-art art-${i%6} ${p.imageUrl ? "has-product-image" : ""}`}>{p.imageUrl ? <img className="catalog-product-image" src={p.imageUrl} alt={p.name}/> : <div className="art-symbol">{["⬡","⟑","⌁","⊙","▧","✳"][i%6]}</div>}<span>{p.categoryName.toUpperCase()}</span><small>NS / {p.sku}</small></div><div className="product-meta"><span>{p.sku}</span>{(p.status === "discontinued" || p.stock === 0) && <span className="out-stock">{p.status === "discontinued" ? "DISCONTINUED" : "OUT OF STOCK"}</span>}</div><h3>{p.name}</h3><p>{p.description.slice(0,94)}{p.description.length>94?"…":""}</p><div className="product-bottom"><b>₹{Number(p.price).toFixed(2)}</b><span>View details ↗</span></div>{p.requiresCertification&&!p.certifications?.length&&<div className="cert-warning">Certification information required · missing</div>}</Link>)}</div> : <div className="empty-state"><span>⌕</span><h3>No products found</h3><p>Try changing your search or filters. This category may not have any demo products yet.</p><a href="/">Reset filters</a></div>}
-    </section><section className="closing-banner"><div><div className="eyebrow">A SAFER WORKDAY STARTS HERE</div><h2>Questions about the right<br/>protection for your team?</h2></div><a className="button button-outline" href="mailto:safety@example.com">Talk to our team ↗</a></section>
-  </main>;
+export default async function Home() {
+  const db = await getDb();
+  const [categories, visibleCategoryFilter] = await Promise.all([
+    getStoreCategories(),
+    buildProductCategoryFilter(db, []),
+  ]);
+
+  const activeCatalogFilter = { $and: [{ status: "active" }, visibleCategoryFilter] };
+  const allActiveProducts = await db.collection("products").find(activeCatalogFilter).sort({ name: 1 }).toArray();
+
+  const totalProducts = allActiveProducts.length;
+  const inStockCount = allActiveProducts.filter(p => Number(p.stock ?? 0) > 0).length;
+  const stockPct = totalProducts ? Math.round((inStockCount / totalProducts) * 100) : 0;
+
+  const serializedProducts = allActiveProducts.map(item => ({
+    ...(item as unknown as ProductCardData),
+    _id: item._id.toString(),
+    categoryId: String(item.categoryId ?? ""),
+    categoryIds: (item.categoryIds ?? []).map((id: unknown) => String(id)),
+    images: Array.isArray(item.images) && item.images.length ? item.images : item.imageUrl ? [item.imageUrl] : [],
+  }));
+
+  const marqueeItems = [
+    "Head Protection · EN 397",
+    "Foot Protection · EN ISO 20345",
+    "Hand Protection · EN 388",
+    "Eye & Face · EN 166",
+    "Fall Protection · EN 361",
+    "Respiratory · EN 149",
+  ];
+
+  const collageCats = categories.slice(0, 6);
+
+  return (
+    <main className="lm-main">
+      {/* 1. Centered Editorial Hero */}
+      <section className="lm-hero">
+        <h1 className="lm-display-title vg-reveal">Safety starts with the right gear.</h1>
+        <p className="lm-hero-sub vg-reveal vg-delay-100">
+          Industrial personal protective equipment, verified standards, and real-time catalog stock in INR.
+        </p>
+        <div className="lm-hero-visual vg-reveal vg-delay-200">
+          <CatalogImage
+            src="https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1800&q=85"
+            alt="Industrial construction worker wearing protective gear"
+            loading="eager"
+          />
+          <div className="lm-hero-scrim" />
+          <div className="lm-hero-cta-bar">
+            <Link href="/products" className="lm-hero-btn-white">
+              Explore Products →
+            </Link>
+            <Link href="/categories" className="lm-hero-btn-glass">
+              Browse {categories.length} Departments
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Continuous Marquee Trust & Standards Strip */}
+      <section className="lm-marquee-section" aria-label="Supported safety departments and standards">
+        <div className="lm-marquee-container">
+          <div className="lm-marquee-track">
+            {[...marqueeItems, ...marqueeItems].map((label, idx) => (
+              <span key={`${label}-${idx}`} className="lm-marquee-item">
+                {label}
+              </span>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Floating Glassmorphic Visual Collage */}
+      <section className="lm-collage-section" aria-label="Worksite protection highlights">
+        <div className="lm-collage-anchor" aria-hidden="true">
+          <h2>
+            Worksite
+            <br />
+            Protection
+          </h2>
+        </div>
+
+        <div className="lm-collage-grid">
+          {collageCats[0] && (
+            <Link href={`/categories/${collageCats[0].slug}`} className="lm-glass-card lm-pos-1">
+              <CatalogImage src={getCategoryImage(collageCats[0].slug, collageCats[0].image, 800)} alt={collageCats[0].name} />
+              <div className="lm-glass-overlay">
+                <div className="lm-glass-bar-head">
+                  <span>In Stock Readiness</span>
+                  <span>{stockPct}%</span>
+                </div>
+                <div className="lm-glass-bar-track">
+                  <div className="lm-glass-bar-fill" style={{ width: `${stockPct}%` }} />
+                </div>
+              </div>
+            </Link>
+          )}
+
+          {collageCats[1] && (
+            <Link href={`/categories/${collageCats[1].slug}`} className="lm-glass-card lm-pos-2">
+              <CatalogImage src={getCategoryImage(collageCats[1].slug, collageCats[1].image, 800)} alt={collageCats[1].name} />
+              <span className="lm-glass-circle-badge" aria-hidden="true">
+                ✦
+              </span>
+            </Link>
+          )}
+
+          <div className="lm-glass-widget lm-pos-3">
+            <div className="lm-widget-top">
+              <span>Live Catalog Sync</span>
+              <span className="lm-toggle-pill">
+                <span className="lm-toggle-knob" />
+              </span>
+            </div>
+            <div className="lm-widget-body">
+              <span className="lm-widget-icon">✓</span>
+              <div>
+                <strong>{totalProducts} Active SKUs</strong>
+                <small>{categories.length} Departments</small>
+              </div>
+            </div>
+          </div>
+
+          {collageCats[2] && (
+            <Link href={`/categories/${collageCats[2].slug}`} className="lm-glass-card lm-pos-4">
+              <CatalogImage src={getCategoryImage(collageCats[2].slug, collageCats[2].image, 800)} alt={collageCats[2].name} />
+              <div className="lm-glass-pill-tag">
+                <span className="lm-status-dot" />
+                <span>{collageCats[2].name}</span>
+              </div>
+            </Link>
+          )}
+
+          {collageCats[3] && (
+            <Link href={`/categories/${collageCats[3].slug}`} className="lm-glass-card lm-pos-5">
+              <CatalogImage src={getCategoryImage(collageCats[3].slug, collageCats[3].image, 800)} alt={collageCats[3].name} />
+              <div className="lm-glass-pill-tag lm-pill-bottom">
+                <span>Standards · {collageCats[3].name}</span>
+              </div>
+            </Link>
+          )}
+
+          {collageCats[4] && (
+            <Link href={`/categories/${collageCats[4].slug}`} className="lm-glass-card lm-pos-6">
+              <CatalogImage src={getCategoryImage(collageCats[4].slug, collageCats[4].image, 800)} alt={collageCats[4].name} />
+            </Link>
+          )}
+
+          <Link href="/products" className="lm-glass-pill-float lm-pos-7">
+            <span className="lm-float-avatar">N</span>
+            <div>
+              <strong>Northstar PPE Catalog</strong>
+              <small>Browse verified gear in INR →</small>
+            </div>
+          </Link>
+        </div>
+      </section>
+
+      {/* 4. Editorial Manifesto */}
+      <section className="lm-manifesto-section">
+        <div className="lm-manifesto-globe" aria-hidden="true">
+          <svg viewBox="0 0 100 100" fill="none" stroke="currentColor" strokeWidth="0.6">
+            <circle cx="50" cy="50" r="48" />
+            <ellipse cx="50" cy="50" rx="24" ry="48" />
+            <ellipse cx="50" cy="50" rx="48" ry="24" />
+            <line x1="2" y1="50" x2="98" y2="50" />
+            <line x1="50" y1="2" x2="50" y2="98" />
+          </svg>
+        </div>
+        <h2>
+          Across high-hazard worksites, safety teams need one dependable catalog of certified equipment, technical
+          specifications, and real-time stock clarity.
+        </h2>
+      </section>
+
+      {/* 5. Two-Column Catalog OS Foundation */}
+      <HomeFoundationOS categories={categories} />
+
+      {/* 6. Interactive Filterable Products Showcase */}
+      <HomeTeamTabs categories={categories} products={serializedProducts} />
+
+      {/* 7. Department Spotlights (Tall Rounded Cards matching Lumio Updates) */}
+      <section className="lm-section lm-updates-section">
+        <div className="lm-updates-head">
+          <h2>Explore Departments</h2>
+          <Link href="/categories" className="lm-view-all">
+            View All
+          </Link>
+        </div>
+        <div className="lm-updates-grid">
+          {categories.slice(0, 3).map(category => (
+            <Link key={category._id} href={`/categories/${category.slug}`} className="lm-update-card">
+              <div className="lm-update-media">
+                <CatalogImage src={getCategoryImage(category.slug, category.image, 900)} alt={category.name} />
+              </div>
+              <small>Department · {category.productCount ?? 0} Products</small>
+              <h3>{category.name}</h3>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* 8. Closing Centered CTA */}
+      <section className="lm-closing-section">
+        <div className="lm-closing-emblem">N</div>
+        <h2>Equip every worksite team with confidence</h2>
+        <div className="lm-closing-actions">
+          <Link href="/products" className="lm-btn-black">
+            Explore Catalog
+          </Link>
+          <Link href="/account" className="lm-btn-black-outline">
+            Your Account
+          </Link>
+        </div>
+      </section>
+    </main>
+  );
 }
