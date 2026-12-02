@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import CatalogImage from "@/components/CatalogImage";
 import HeroScrollStage from "@/components/HeroScrollStage";
 import HomeFoundationOS from "@/components/HomeFoundationOS";
+import HomeFuturisticCatalog from "@/components/HomeFuturisticCatalog";
 import HomeTeamTabs from "@/components/HomeTeamTabs";
 import type { ProductCardData } from "@/components/ProductCard";
 import { getStoreCategories } from "@/lib/storefront";
@@ -24,13 +25,32 @@ export default async function Home() {
   const inStockCount = allActiveProducts.filter(p => Number(p.stock ?? 0) > 0).length;
   const stockPct = totalProducts ? Math.round((inStockCount / totalProducts) * 100) : 0;
 
-  const serializedProducts = allActiveProducts.map(item => ({
-    ...(item as unknown as ProductCardData),
-    _id: item._id.toString(),
-    categoryId: String(item.categoryId ?? ""),
-    categoryIds: (item.categoryIds ?? []).map((id: unknown) => String(id)),
-    images: Array.isArray(item.images) && item.images.length ? item.images : item.imageUrl ? [item.imageUrl] : [],
-  }));
+  const serializedProducts: (ProductCardData & { categoryId?: string; categoryIds?: string[] })[] = allActiveProducts.map(
+    item => {
+      const images = Array.isArray(item.images) && item.images.length ? item.images : item.imageUrl ? [item.imageUrl] : [];
+      return {
+        _id: item._id.toString(),
+        sku: String(item.sku ?? ""),
+        name: String(item.name ?? ""),
+        slug: String(item.slug ?? ""),
+        description: String(item.description ?? ""),
+        categoryId: String(item.categoryId ?? ""),
+        categoryIds: (item.categoryIds ?? []).map((id: unknown) => String(id)),
+        categoryName: String(item.categoryName ?? ""),
+        price: Number(item.price ?? 0),
+        stock: Number(item.stock ?? 0),
+        status: item.status === "discontinued" ? "discontinued" : item.status === "draft" ? "draft" : "active",
+        imageUrl: String(item.imageUrl || images[0] || ""),
+        images: images.map(String),
+        requiresCertification: Boolean(item.requiresCertification),
+        certifications: Array.isArray(item.certifications) ? item.certifications.map(String) : [],
+        specifications:
+          item.specifications && typeof item.specifications === "object"
+            ? Object.fromEntries(Object.entries(item.specifications).map(([k, v]) => [String(k), String(v)]))
+            : {},
+      };
+    }
+  );
 
   const marqueeItems = [
     "Head Protection · EN 397",
@@ -191,7 +211,10 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* 8. Closing Centered CTA */}
+      {/* 8. Futuristic Interactive Catalog Deck */}
+      <HomeFuturisticCatalog products={serializedProducts} />
+
+      {/* 9. Closing Centered CTA */}
       <section className="lm-closing-section">
         <div className="lm-closing-emblem">N</div>
         <h2>Equip every worksite team with confidence</h2>
