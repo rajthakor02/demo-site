@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import CatalogImage from "@/components/CatalogImage";
+import HeroScrollStage from "@/components/HeroScrollStage";
 import HomeFoundationOS from "@/components/HomeFoundationOS";
 import HomeTeamTabs from "@/components/HomeTeamTabs";
 import type { ProductCardData } from "@/components/ProductCard";
@@ -44,29 +45,8 @@ export default async function Home() {
 
   return (
     <main className="lm-main">
-      {/* 1. Centered Editorial Hero */}
-      <section className="lm-hero">
-        <h1 className="lm-display-title vg-reveal">Safety starts with the right gear.</h1>
-        <p className="lm-hero-sub vg-reveal vg-delay-100">
-          Industrial personal protective equipment, verified standards, and real-time catalog stock in INR.
-        </p>
-        <div className="lm-hero-visual vg-reveal vg-delay-200">
-          <CatalogImage
-            src="https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=1800&q=85"
-            alt="Industrial construction worker wearing protective gear"
-            loading="eager"
-          />
-          <div className="lm-hero-scrim" />
-          <div className="lm-hero-cta-bar">
-            <Link href="/products" className="lm-hero-btn-white">
-              Explore Products →
-            </Link>
-            <Link href="/categories" className="lm-hero-btn-glass">
-              Browse {categories.length} Departments
-            </Link>
-          </div>
-        </div>
-      </section>
+      {/* 1. Fullscreen Scroll-Shrinking Editorial Hero -> Image Reveal */}
+      <HeroScrollStage categoryCount={categories.length} />
 
       {/* 2. Continuous Marquee Trust & Standards Strip */}
       <section className="lm-marquee-section" aria-label="Supported safety departments and standards">
